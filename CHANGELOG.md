@@ -1,2 +1,1 @@
-- Fixed potential chunk loads while trying to spawn dig spots
-- Fixed potential chunk loads while trying to spawn fishing spots
+- Added ability to right-click dig spots with a shovel for non-destructive digging on shovel-breakable blocks
