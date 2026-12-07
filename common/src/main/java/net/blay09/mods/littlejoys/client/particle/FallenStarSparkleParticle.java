@@ -32,13 +32,13 @@ public class FallenStarSparkleParticle extends SingleQuadParticle {
     @Override
     public void tick() {
         super.tick();
-        final var ageProgress = Mth.clamp(age / (float) lifetime, 0f, 1f);
+        final var ageProgress = Math.clamp(age / (float) lifetime, 0f, 1f);
         setAlpha(0.95f * (1f - ageProgress));
     }
 
     @Override
     public float getQuadSize(float partialTicks) {
-        final var ageProgress = Mth.clamp((age + partialTicks) / lifetime, 0f, 1f);
+        final var ageProgress = Math.clamp((age + partialTicks) / lifetime, 0f, 1f);
         final var twinkle = 0.75f + 0.25f * Mth.sin((age + partialTicks) * 0.6f);
         return quadSize * twinkle * (1f - ageProgress * 0.35f);
     }

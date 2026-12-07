@@ -59,7 +59,7 @@ public class FallenStarTrailParticle extends SingleQuadParticle {
     }
 
     private void updateColor() {
-        final var ageProgress = Mth.clamp(age / (float) lifetime, 0f, 1f);
+        final var ageProgress = Math.clamp(age / (float) lifetime, 0f, 1f);
         for (int i = 1; i < gradient.length; i++) {
             final var from = gradient[i - 1];
             final var to = gradient[i];

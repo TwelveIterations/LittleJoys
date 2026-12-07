@@ -52,7 +52,7 @@ public abstract class FishingHookMixin extends Entity implements FishingSpotHold
                 littlejoys$fishingSpot = fishingSpotPos;
                 int configuredTimeUntilLured = FishingSpotHandler.claimFishingSpot(serverLevel, fishingSpotPos);
                 if (configuredTimeUntilLured >= 0) {
-                    timeUntilLured = Mth.clamp(timeUntilLured, 1, configuredTimeUntilLured);
+                    timeUntilLured = Math.clamp(timeUntilLured, 1, configuredTimeUntilLured);
                 }
             });
         }

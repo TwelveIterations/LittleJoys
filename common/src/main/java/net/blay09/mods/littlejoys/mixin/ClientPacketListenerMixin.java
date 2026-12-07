@@ -18,7 +18,7 @@ public class ClientPacketListenerMixin {
 
     @Inject(method = "handleTakeItemEntity", at = @At("HEAD"))
     public void handleTakeItemEntity(ClientboundTakeItemEntityPacket packet, CallbackInfo ci) {
-        final var entity = level.getEntity(packet.getItemId());
+        final var entity = level.getEntity(packet.itemId());
         if (entity instanceof DropRushItemEntity itemEntity) {
             itemEntity.setPickedUp(true);
         }
