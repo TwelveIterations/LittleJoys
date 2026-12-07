@@ -1,4 +1,1 @@
-- Added ability to right-click dig spots with a shovel for non-destructive digging on shovel-breakable blocks
-- Removed hard dependency on Shogi
-  - Inbuilt data has been migrated to run without the full Shogi mod, but is still backed by shogi-api for extendability
-  - Shogi conditions can still be used in data packs when Shogi is installed
+- Updated to Minecraft 26.4
