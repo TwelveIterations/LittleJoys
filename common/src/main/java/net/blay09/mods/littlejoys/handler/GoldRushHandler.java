@@ -9,6 +9,9 @@ import net.blay09.mods.balm.api.event.TickPhase;
 import net.blay09.mods.balm.api.event.TickType;
 import net.blay09.mods.littlejoys.LittleJoysConfig;
 import net.blay09.mods.littlejoys.advancement.ModAdvancements;
+import net.blay09.mods.littlejoys.api.event.GoldRushBlockBreakDrops;
+import net.blay09.mods.littlejoys.api.event.GoldRushEnded;
+import net.blay09.mods.littlejoys.api.event.GoldRushStarting;
 import net.blay09.mods.littlejoys.network.protocol.ClientboundGoldRushPacket;
 import net.blay09.mods.littlejoys.recipe.GoldRushRecipe;
 import net.blay09.mods.littlejoys.recipe.ModRecipeTypes;
@@ -36,6 +39,7 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 public class GoldRushHandler {
@@ -74,22 +78,33 @@ public class GoldRushHandler {
             if (activeGoldRush != null) {
                 if (!event.getState().equals(activeGoldRush.getInitialState())) {
                     activeGoldRushes.remove(serverLevel.dimension(), event.getPos());
-                    Balm.getNetworking().sendToAll(serverLevel.getServer(), new ClientboundGoldRushPacket(serverLevel.dimension(), event.getPos(), false));
+                    notifyGoldRushEnded(serverLevel, activeGoldRush);
                     return;
                 }
 
                 if (activeGoldRush.getDropCooldownTicks() <= 0) {
                     final var pos = activeGoldRush.getPos();
-                    final var lootParamsBuilder = (new LootParams.Builder(((ServerLevel) level)))
-                            .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
-                            .withParameter(LootContextParams.TOOL, ItemStack.EMPTY)
-                            .withOptionalParameter(LootContextParams.BLOCK_ENTITY, level.getBlockEntity(pos));
+                    final var state = level.getBlockState(pos);
+                    final List<ItemStack> drops;
                     final var lootTableId = activeGoldRush.getLootTable();
                     if (lootTableId != BuiltInLootTables.EMPTY) {
-                        final var lootParams = lootParamsBuilder.withParameter(LootContextParams.BLOCK_STATE, level.getBlockState(pos))
+                        final var lootParams = new LootParams.Builder(serverLevel)
+                                .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
+                                .withParameter(LootContextParams.TOOL, ItemStack.EMPTY)
+                                .withParameter(LootContextParams.THIS_ENTITY, serverPlayer)
+                                .withOptionalParameter(LootContextParams.BLOCK_ENTITY, level.getBlockEntity(pos))
+                                .withParameter(LootContextParams.BLOCK_STATE, state)
                                 .create(LootContextParamSets.BLOCK);
-                        final var lootTable = level.getServer().reloadableRegistries().getLootTable(lootTableId);
-                        lootTable.getRandomItems(lootParams).forEach((itemStack) -> Block.popResource(level, pos, itemStack));
+                        final var lootTable = serverLevel.getServer().reloadableRegistries().getLootTable(lootTableId);
+                        drops = lootTable.getRandomItems(lootParams);
+                    } else {
+                        drops = new ArrayList<>();
+                    }
+
+                    final var dropsEvent = new GoldRushBlockBreakDrops(serverLevel, pos, state, serverPlayer, drops);
+                    Balm.getEvents().fireEvent(dropsEvent);
+                    if (!dropsEvent.isCanceled()) {
+                        drops.forEach(itemStack -> Block.popResource(level, pos, itemStack));
                     }
                     activeGoldRush.setDropCooldownTicks(activeGoldRush.getTicksPerDrop());
                 }
@@ -98,27 +113,38 @@ public class GoldRushHandler {
         });
 
         Balm.getEvents().onTickEvent(TickType.ServerLevel, TickPhase.Start, level -> {
-            final var levelGoldRushes = activeGoldRushes.row(level.dimension());
-            final var toRemove = new ArrayList<GoldRushInstance>();
-            for (final var goldRush : levelGoldRushes.values()) {
+            final var rushes = activeGoldRushes.row(level.dimension());
+            if (rushes.isEmpty() || !(level instanceof ServerLevel serverLevel)) {
+                return;
+            }
+
+            final var expired = new ArrayList<GoldRushInstance>();
+            for (final var goldRush : rushes.values()) {
                 goldRush.setTicksPassed(goldRush.getTicksPassed() + 1);
                 goldRush.setDropCooldownTicks(goldRush.getDropCooldownTicks() - 1);
                 if (goldRush.getTicksPassed() >= goldRush.getMaxTicks()) {
+                    expired.add(goldRush);
+                }
+            }
+
+            for (final var goldRush : expired) {
+                if (rushes.remove(goldRush.getPos(), goldRush)) {
                     if (level.getBlockState(goldRush.getPos()).equals(goldRush.getInitialState())) {
                         level.destroyBlock(goldRush.getPos(), true, goldRush.getPlayer());
                     }
-                    toRemove.add(goldRush);
+                    notifyGoldRushEnded(serverLevel, goldRush);
                 }
             }
-            toRemove.forEach(goldRush -> {
-                Balm.getNetworking().sendToAll(level.getServer(), new ClientboundGoldRushPacket(level.dimension(), goldRush.getPos(), false));
-                levelGoldRushes.remove(goldRush.getPos());
-            });
         });
     }
 
+    private static void notifyGoldRushEnded(ServerLevel level, GoldRushInstance goldRush) {
+        Balm.getNetworking().sendToAll(level.getServer(), new ClientboundGoldRushPacket(level.dimension(), goldRush.getPos(), false));
+        Balm.getEvents().fireEvent(new GoldRushEnded(level, goldRush.getPos(), goldRush.getInitialState(), goldRush.getPlayer()));
+    }
+
     public static Optional<GoldRushInstance> rollForGoldRush(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player) {
-        return rollRecipe(level, pos, state, player, false).map(recipe -> startGoldRush(level, pos, state, player, recipe));
+        return rollRecipe(level, pos, state, player, false).flatMap(recipe -> startGoldRush(level, pos, state, player, recipe));
     }
 
     public static boolean isInGoldRush(ServerLevel level, BlockPos pos) {
@@ -126,11 +152,22 @@ public class GoldRushHandler {
     }
 
     public static Optional<GoldRushInstance> startGoldRush(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player) {
-        return rollRecipe(level, pos, state, player, true).map(recipe -> startGoldRush(level, pos, state, player, recipe));
+        return rollRecipe(level, pos, state, player, true).flatMap(recipe -> startGoldRush(level, pos, state, player, recipe));
     }
 
-    public static GoldRushInstance startGoldRush(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player, RecipeHolder<GoldRushRecipe> recipeHolder) {
+    public static Optional<GoldRushInstance> startGoldRush(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player, RecipeHolder<GoldRushRecipe> recipeHolder) {
         final var immutablePos = pos.immutable();
+        final var started = new GoldRushStarting(level, immutablePos, state, player);
+        Balm.getEvents().fireEvent(started);
+        if (started.isCanceled()) {
+            return Optional.empty();
+        }
+
+        final var previous = activeGoldRushes.remove(level.dimension(), immutablePos);
+        if (previous != null) {
+            notifyGoldRushEnded(level, previous);
+        }
+
         final var recipe = recipeHolder.value();
         final var activeGoldRush = new GoldRushInstance(immutablePos,
                 state,
@@ -142,7 +179,7 @@ public class GoldRushHandler {
         ModAdvancements.awardGoldRush(player);
         activeGoldRushes.put(level.dimension(), immutablePos, activeGoldRush);
         Balm.getNetworking().sendToTracking(level, immutablePos, new ClientboundGoldRushPacket(level.dimension(), immutablePos, true));
-        return activeGoldRush;
+        return Optional.of(activeGoldRush);
     }
 
     private static Optional<RecipeHolder<GoldRushRecipe>> rollRecipe(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player, boolean force) {
