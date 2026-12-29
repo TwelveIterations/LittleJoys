@@ -83,8 +83,7 @@ public class LittleJoysCommand {
                                     final var level = context.getSource().getLevel();
                                     final var player = context.getSource().getPlayerOrException();
                                     final var pos = BlockPosArgument.getBlockPos(context, "position");
-                                    GoldRushHandler.startGoldRush(level, pos, level.getBlockState(pos), player);
-                                    return 1;
+                                    return GoldRushHandler.startGoldRush(level, pos, level.getBlockState(pos), player).isPresent() ? 1 : 0;
                                 })
                                 .then(Commands.argument("recipe", ResourceLocationArgument.id())
                                         .executes(context -> {
@@ -93,8 +92,7 @@ public class LittleJoysCommand {
                                             final var pos = BlockPosArgument.getBlockPos(context, "position");
                                             final var recipe = ResourceLocationArgument.getRecipe(context, "recipe");
                                             if (recipe instanceof GoldRushRecipe goldRushRecipe) {
-                                                GoldRushHandler.startGoldRush(level, pos, level.getBlockState(pos), player, goldRushRecipe);
-                                                return 1;
+                                                return GoldRushHandler.startGoldRush(level, pos, level.getBlockState(pos), player, goldRushRecipe).isPresent() ? 1 : 0;
                                             } else {
                                                 throw ERROR_UNKNOWN_RECIPE.create(ResourceLocationArgument.getId(context, "recipe"));
                                             }
