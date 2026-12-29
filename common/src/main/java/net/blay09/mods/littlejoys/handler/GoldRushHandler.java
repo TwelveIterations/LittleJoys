@@ -23,6 +23,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.util.random.WeightedRandom;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -71,7 +72,7 @@ public class GoldRushHandler {
                     final var state = level.getBlockState(pos);
                     final List<ItemStack> drops;
                     final var lootTableId = activeGoldRush.getLootTable();
-                    if (lootTableId != BuiltInLootTables.EMPTY) {
+                    if (lootTableId != BuiltInLootTables.EMPTY && level.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)) {
                         final var lootParams = new LootParams.Builder(serverLevel)
                                 .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
                                 .withParameter(LootContextParams.TOOL, ItemStack.EMPTY)
